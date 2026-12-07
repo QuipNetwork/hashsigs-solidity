@@ -52,6 +52,12 @@ The pre-1.0 minor version advances from 0.3.0.
   now `private` (`_verifyWotsC32`, `_hypertreeRootFromPath32`). They rely
   on `verifyHypertree`'s length check and do not check lengths themselves.
   See `DECISIONS_REQUIRED.md`.
+- Breaking (example only): `SHRINCSAccountVerifierExample`
+  `verifyStatefulAction` and `verifyStatelessAction` are now owner-only
+  and revert with `only owner` for any other caller. Both consume the
+  nonce and a leaf or stateless use without executing anything, so an
+  open entry point let a third party spend a pending authorization. The
+  rotation entry points and `isValidSignature` are unchanged.
 
 ### Added
 - Golden vectors `test/test_vectors/stateless-compact-256s.json` for

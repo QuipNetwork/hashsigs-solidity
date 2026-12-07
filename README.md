@@ -949,6 +949,19 @@ wrapper, policy-changing functions are owner-gated.
     `verifyStatefulAction(...)` / `verifyStatelessAction(...)` style
     interfaces
 
+- Consuming a signature is owner-only in the example wrapper.
+  - `verifyStatefulAction(...)` and `verifyStatelessAction(...)` spend the
+    nonce (and a stateful leaf or a stateless use) but execute nothing, so
+    an open entry point would let anyone holding a valid authorization
+    spend it before the signer does
+  - both are restricted to the owner, who verifies and acts in one
+    transaction; `isValidSignature(...)` stays open because it is a view
+  - a wrapper that needs relayer submission must verify and execute in
+    one function that reverts when execution fails, instead of lifting
+    the restriction
+  - `rotateToFreshKey(...)` and `rotateFullKey(...)` stay open: the
+    rotation is the action, so it cannot be consumed without happening
+
 - Stateless rotation is recovery-only in the example wrapper.
   - `rotateToFreshKey(...)` and `rotateFullKey(...)` both require
     `StatefulPolicy.RecoveryRotation`
@@ -1175,15 +1188,15 @@ encoding.
 
 | Measurement | default | 128s-q18 | 128s-q20 | 256s-sha2 |
 | --- | --- | --- | --- | --- |
-| `stateful.canonical_wrapper_call_gas` | 190,996 | 115,133 | 115,133 | 281,270 |
+| `stateful.canonical_wrapper_call_gas` | 191,162 | 115,299 | 115,299 | 281,436 |
 | `stateful.erc1271_call_gas` | 168,057 | 92,194 | 92,194 | 258,331 |
-| `stateless.canonical_wrapper_call_gas` | 1,504,294 | 160,022† | 159,878† | 2,268,892 |
+| `stateless.canonical_wrapper_call_gas` | 1,504,460 | 160,022† | 159,878† | 2,269,058 |
 | `stateless.erc1271_call_gas` | 1,482,246 | 159,715† | 159,571† | 2,246,439 |
 | `stateless.verify_stateless_delegation_gas` | 1,453,718 | 167,945 | 167,705 | 2,211,622 |
 
 † raw `SHRINCS.verifyStatelessUncheckedMessage` call (wrapper context-hash derivation excluded); see README.md "Gas Measurements" for detail.
 
-Measured 2026-11-04 with forge 1.7.1, the version CI pins, at each
+Measured 2026-12-07 with forge 1.7.1, the version CI pins, at each
 profile's own solc/`via_ir`/optimizer
 settings (default and 256s-sha2: optimizer runs 200; 128s-q18/q20 share
 the same settings). Regenerate this table with `scripts/gas-report.sh`,

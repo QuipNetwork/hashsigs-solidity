@@ -245,6 +245,19 @@ contract SHRINCSAccountVerifierExample {
     /// the active policy, builds the canonical typed action context from
     /// wrapper freshness state, verifies the signature, then commits the
     /// leaf, emits the event, and advances the nonce.
+    /// @dev Owner-only. A successful call CONSUMES the authorization (the
+    /// one-time stateful leaf and the nonce) but executes nothing: this
+    /// wrapper only verifies, and the action itself happens elsewhere. If
+    /// anyone could call it, a third party holding a valid signed
+    /// authorization could submit it first and leave the signer with a
+    /// spent leaf, an advanced nonce, and no action performed. Restricting
+    /// the caller to the owner makes this an owner-driven flow: the owner
+    /// verifies and acts in the same transaction, so a later failure reverts
+    /// the consumption with it. A flow that needs third-party (relayer)
+    /// submission must instead verify AND execute inside one function that
+    /// reverts when execution fails; do not lift this restriction without
+    /// doing that. isValidSignature stays open because it is a view and
+    /// consumes nothing.
     /// @param publicKey The SHRINCS public-key bundle.
     /// @param actionType The action type bound into the canonical hash.
     /// @param payloadHash The action payload hash.
@@ -255,7 +268,7 @@ contract SHRINCSAccountVerifierExample {
         bytes32 actionType,
         bytes32 payloadHash,
         SHRINCS.Signature calldata signature
-    ) external returns (bool) {
+    ) external onlyOwner returns (bool) {
         // Recover the consumed stateful leaf from the signature layout.
         uint32 leafIndex = uint32(signature.authPath.length);
         // Stop early if the active policy disallows this leaf.
@@ -294,6 +307,12 @@ contract SHRINCSAccountVerifierExample {
     /// them, enforces the per-key stateless usage budget, builds the
     /// canonical typed action context, verifies the signature, then advances
     /// the nonce and stateless-usage counters only after success.
+    /// @dev Owner-only, for the reason given on verifyStatefulAction: a
+    /// successful call consumes the nonce and one of the key's budgeted
+    /// stateless uses without executing anything, so an open entry point
+    /// would let a third party spend a pending authorization. The rotation
+    /// entry points below stay open: there the rotation IS the action, so
+    /// consuming the signature and performing it cannot be separated.
     /// @param publicKey The SHRINCS public-key bundle.
     /// @param actionType The action type bound into the canonical hash.
     /// @param payloadHash The action payload hash.
@@ -304,7 +323,7 @@ contract SHRINCSAccountVerifierExample {
         bytes32 actionType,
         bytes32 payloadHash,
         bytes calldata signature
-    ) external returns (bool) {
+    ) external onlyOwner returns (bool) {
         // Recovery-only policy forbids stateless actions until recovery mode
         // is explicitly entered.
         if (

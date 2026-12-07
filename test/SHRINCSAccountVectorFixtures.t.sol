@@ -183,6 +183,8 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     address internal constant FIXTURE_ACCOUNT =
         0x2e234DAe75C793f67A35089C9d99245E1C58470b;
     bytes32 internal constant DOMAIN_TAG = keccak256("shrincs-account-v1");
+    // Any address other than the account owner (this test contract).
+    address internal constant THIRD_PARTY = address(0xBEEF);
 
     string internal constant STATEFUL = ".testExportStatefulActionBundle";
     string internal constant STATELESS = ".testExportStatelessActionBundle";
@@ -621,6 +623,82 @@ contract SHRINCSAccountVectorFixturesTest is Test {
             account.statelessSignaturesUsed(),
             0,
             "full rotation to new stateless material resets the budget"
+        );
+    }
+
+    // Consumption is owner-only. The committed authorizations are valid,
+    // so a third party that got hold of one could otherwise submit it
+    // first: the account would spend the nonce (and the stateful leaf or a
+    // stateless use) with no action performed, and the signer's pending
+    // authorization would be dead. The call must revert, leave every
+    // counter untouched, and leave the authorization usable by the owner.
+
+    function testStatefulActionFixtureCannotBeConsumedByThirdParty() public {
+        vm.skip(!is256s());
+        SHRINCSAccountVectorExport.StatefulActionVector memory vector_ =
+            statefulVector();
+        SHRINCSAccountVerifierExample account = deployFixtureAccount(
+            vector_.currentSHRINCSPublicKey, vector_.context.domainSeparator
+        );
+        bytes memory data = committed(STATEFUL, "stateful_verify_calldata");
+
+        vm.prank(THIRD_PARTY);
+        (bool ok, bytes memory ret) = address(account).call(data);
+        assertFalse(ok, "a third party must not consume the authorization");
+        assertEq(
+            ret,
+            abi.encodeWithSignature("Error(string)", "only owner"),
+            "the call must fail the owner check"
+        );
+        assertEq(account.nonce(), 0, "nonce must be untouched");
+        assertEq(
+            account.nextStatefulLeafIndex(), 1, "leaf must be untouched"
+        );
+
+        (ok, ret) = address(account).call(data);
+        assertTrue(
+            ok && abi.decode(ret, (bool)),
+            "the owner can still use the authorization"
+        );
+        assertEq(account.nonce(), 1, "owner use consumes the nonce");
+    }
+
+    function testStatelessActionFixtureCannotBeConsumedByThirdParty()
+        public
+    {
+        vm.skip(!is256s());
+        SHRINCSAccountVectorExport.StatelessActionVector memory vector_ =
+            statelessVector();
+        SHRINCSAccountVerifierExample account = deployFixtureAccount(
+            vector_.currentSHRINCSPublicKey, vector_.context.domainSeparator
+        );
+        bytes memory data = committed(STATELESS, "stateless_verify_calldata");
+
+        vm.prank(THIRD_PARTY);
+        (bool ok, bytes memory ret) = address(account).call(data);
+        assertFalse(ok, "a third party must not consume the authorization");
+        assertEq(
+            ret,
+            abi.encodeWithSignature("Error(string)", "only owner"),
+            "the call must fail the owner check"
+        );
+        assertEq(account.nonce(), 0, "nonce must be untouched");
+        assertEq(
+            account.statelessSignaturesUsed(),
+            0,
+            "stateless budget must be untouched"
+        );
+
+        (ok, ret) = address(account).call(data);
+        assertTrue(
+            ok && abi.decode(ret, (bool)),
+            "the owner can still use the authorization"
+        );
+        assertEq(account.nonce(), 1, "owner use consumes the nonce");
+        assertEq(
+            account.statelessSignaturesUsed(),
+            1,
+            "owner use spends one stateless use"
         );
     }
 
