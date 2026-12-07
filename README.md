@@ -1481,6 +1481,27 @@ The export tests emit four wrapper-feedable bundle categories:
 These exports are intended for local tooling, debugging, and cross-repo
 vector work. They are not a production signer interface.
 
+The committed fixtures, one per profile under `test/test_vectors/`
+(`shrincs_account_wrapper_vectors*.json`), are checked by
+`test/SHRINCSAccountVectorFixtures.t.sol`: every committed calldata blob
+and ERC-1271 envelope must match what the current account ABI encodes for
+the proof beside it, and the committed bytes are executed as-is (against
+`SHRINCSAccountVerifierExample` at 256s; through the SHRINCS library at
+128s, whose Rust-generated vectors use synthetic domain separators no
+account instance reproduces).
+
+When the account ABI changes but the proofs stay valid, re-derive the
+calldata and envelope fields from the committed proofs without re-signing:
+
+```bash
+bash dev/reencode-account-vectors.sh
+```
+
+Known gap: the stateless bundles in
+`shrincs_account_wrapper_vectors_256s_sha2.json` carry proofs that no
+longer verify and need re-signing by the Rust SHA-2 signer. Their
+encoding is kept current, but they are not replayed on the account.
+
 ## Deployment
 
 The canonical SHRINCS verifiers and their SPHINCSPlusC stateless delegates

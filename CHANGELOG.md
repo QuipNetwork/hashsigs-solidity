@@ -58,6 +58,20 @@ The pre-1.0 minor version advances from 0.3.0.
   the SDK encoder. Test-only struct types
   `test/helpers/StatelessSignatureTypes.sol` and encoders
   `SHRINCSTestCodec.encodeCompactPayload` and `encodeCompactSignature`.
+- `test/SHRINCSAccountVectorFixtures.t.sol` checks the committed
+  account-wrapper fixtures: their calldata and ERC-1271 envelopes must
+  match the current account ABI, and the committed bytes are executed
+  directly. `dev/reencode-account-vectors.sh` re-derives those fields
+  from the committed proofs after an ABI change.
+
+### Fixed
+- The four `test/test_vectors/shrincs_account_wrapper_vectors*.json`
+  fixtures still carried the pre-0.4.0 selectors for
+  `verifyStatelessAction`, `rotateToFreshKey`, and `rotateFullKey` and
+  the ABI-envelope stateless proof encoding. Their calldata and
+  ERC-1271 envelopes are re-encoded for the fixed layout; proofs, keys,
+  and contexts are unchanged. The stateless proofs in the 256s SHA-2
+  fixture were already invalid before 0.4.0 and still need re-signing.
 
 ### Removed
 - Every struct-typed stateless type and code path:
