@@ -141,6 +141,16 @@ inside the signature, never from adjacent calldata, so the ABI envelope's
 framing malleability (including the masked-profile tail truncation) is
 gone.
 
+That holds for the two verifier entry points, which receive the signature
+as an ABI-decoded `bytes` argument. It does not hold for the example
+account's stateless ERC-1271 action envelope, which
+`SHRINCS.statelessActionEnvelope` re-tags in place without checking that
+the proof lies inside the envelope. There a proof whose omitted tail was
+zero still verifies: under the masked-hash 128s profiles up to 16 trailing
+proof bytes can be dropped. This is encoding malleability, not a forgery;
+`test/SHRINCSAccountVectorFixtures.t.sol` pins both the accepted and the
+rejected truncations.
+
 The `uint32` counter read loads a full 32-byte word and keeps the top four
 bytes. Both counters sit at least 32 bytes before the end of their
 section, so the extra bytes come from the next field and are discarded.

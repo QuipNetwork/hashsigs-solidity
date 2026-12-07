@@ -745,10 +745,20 @@ library SHRINCS {
     /// statefulActionEnvelope. This re-tag reads all four head words without
     /// copying or validating; it never reverts on its own. For the `bytes`
     /// field, the head word is the offset of its length word, and the body
-    /// follows that word. Encoding malleability is accepted by design:
-    /// SPHINCSPlusC.verify rejects any signature length other than PQ_LEN,
-    /// and a body that runs past the end of calldata reads as zero, so a
-    /// malformed envelope lands in {revert, false}, never a wrong accept.
+    /// follows that word. Neither is checked against the envelope or the
+    /// calldata: this re-tag does not bound the proof, and
+    /// SPHINCSPlusC.verify rejects only a CLAIMED length other than PQ_LEN.
+    /// A body that runs past the end of calldata reads as zero, so a proof
+    /// whose omitted tail was zero still verifies. Under masked-hash (128s)
+    /// profiles the final auth-path node's low 16 bytes are zero, so an
+    /// envelope missing up to 16 trailing proof bytes is accepted; under
+    /// 256s the same cut corrupts the node and returns false. A truncated
+    /// envelope is therefore NOT always rejected. This is the encoding
+    /// malleability accepted by design for statefulActionEnvelope: accepted
+    /// reads always equal a valid proof's exact values, so it is never a
+    /// wrong accept, and consumers must key on decoded field values, never
+    /// on envelope bytes. Pinned by the envelope proof-boundary tests in
+    /// test/SHRINCSAccountVectorFixtures.t.sol.
     /// @param payload The abi-encoded stateless action envelope calldata.
     /// @return publicKey Calldata pointer to the public-key bundle.
     /// @return actionType The inline action-type word.

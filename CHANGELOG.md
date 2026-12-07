@@ -63,6 +63,9 @@ The pre-1.0 minor version advances from 0.3.0.
   match the current account ABI, and the committed bytes are executed
   directly. `dev/reencode-account-vectors.sh` re-derives those fields
   from the committed proofs after an ABI change.
+- Tests pinning the stateless action envelope's proof boundary: a
+  proof cut short by zero bytes still verifies under the 128s profiles,
+  and a cut that removes a nonzero byte never does.
 
 ### Fixed
 - The four `test/test_vectors/shrincs_account_wrapper_vectors*.json`
@@ -72,6 +75,10 @@ The pre-1.0 minor version advances from 0.3.0.
   ERC-1271 envelopes are re-encoded for the fixed layout; proofs, keys,
   and contexts are unchanged. The stateless proofs in the 256s SHA-2
   fixture were already invalid before 0.4.0 and still need re-signing.
+- `SHRINCS.statelessActionEnvelope` NatSpec claimed a malformed envelope
+  always reverts or returns false. The re-tag does not bound the proof,
+  so an envelope missing a zero proof tail is accepted; the comment and
+  `docs/compact-stateless-encoding.md` now say so. Behavior is unchanged.
 
 ### Removed
 - Every struct-typed stateless type and code path:

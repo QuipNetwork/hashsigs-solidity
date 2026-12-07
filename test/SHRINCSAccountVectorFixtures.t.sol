@@ -18,6 +18,7 @@ pragma solidity ^0.8.28;
 
 import {Test} from "../lib/forge-std/src/Test.sol";
 import {SHRINCS} from "../contracts/SHRINCS.sol";
+import {StatelessLayout} from "../contracts/StatelessLayout.sol";
 import {HashSuite} from "shrincs-hash/HashSuite.sol";
 import {SHRINCSParams} from "shrincs-profile/SHRINCSParams.sol";
 import {
@@ -63,6 +64,31 @@ contract SHRINCSAccountFixtureLibraryHarness {
         bytes32 payloadHash,
         bytes calldata signature
     ) external view returns (bool) {
+        SHRINCS.ActionContext memory context = actionContext;
+        require(actionType == context.actionType, "action type mismatch");
+        require(payloadHash == context.payloadHash, "payload hash mismatch");
+        return
+            SHRINCS.verifyStateless(
+                commitment, publicKey, context, signature
+            );
+    }
+
+    // Mirrors the stateless branch of the account's isValidSignature: drop
+    // the mode byte, re-tag the rest with SHRINCS.statelessActionEnvelope,
+    // and verify the re-tagged fields in place. `envelope` is the only
+    // dynamic argument, so its bytes sit at the very end of calldata, as
+    // they do in a direct isValidSignature(hash, envelope) call.
+    function isValidStatelessEnvelope(bytes calldata envelope)
+        external
+        view
+        returns (bool)
+    {
+        (
+            SHRINCS.PublicKey calldata publicKey,
+            bytes32 actionType,
+            bytes32 payloadHash,
+            bytes calldata signature
+        ) = SHRINCS.statelessActionEnvelope(envelope[1:]);
         SHRINCS.ActionContext memory context = actionContext;
         require(actionType == context.actionType, "action type mismatch");
         require(payloadHash == context.payloadHash, "payload hash mismatch");
@@ -134,6 +160,12 @@ contract SHRINCSAccountFixtureLibraryHarness {
 //     impossible. The committed calldata's arguments are instead fed to the
 //     SHRINCS library under the bundle's recorded context.
 //
+//  4. Envelope proof boundary. SHRINCS.statelessActionEnvelope does not
+//     check that the proof it re-tags lies inside the envelope, so a proof
+//     whose tail is cut off (claimed length unchanged) is read back as
+//     zeros. The tests pin both sides: cutting zero bytes still verifies
+//     (masked-hash profiles), cutting a nonzero byte never does.
+//
 // Regeneration. When the account ABI changes but the proofs do not, the
 // calldata/envelope fields are re-derived from the committed proofs without
 // re-signing (needed at 128s and for the SHA-2 suite, where in-Solidity
@@ -184,6 +216,12 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     // stateful bundle is unaffected and replays under both 256s suites.
     function statelessBundlesReplayOnAccount() internal pure returns (bool) {
         return is256s() && HashSuite.HASH_SUITE_ID != 2;
+    }
+
+    // Whether this profile's committed stateless proofs verify at all: every
+    // profile except 256s SHA-2 (see statelessBundlesReplayOnAccount).
+    function statelessProofsVerify() internal pure returns (bool) {
+        return !is256s() || HashSuite.HASH_SUITE_ID != 2;
     }
 
     function fixturePath() internal pure returns (string memory) {
@@ -680,6 +718,140 @@ contract SHRINCSAccountVectorFixturesTest is Test {
             abi.decode(ret, (bytes32)),
             bytes32(vector_.nextKey.publicKeyCommitment),
             "committed rotateFullKey calldata must yield the next key"
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // 4. Envelope proof boundary: a cut-off proof tail reads back as zeros
+    // ---------------------------------------------------------------
+
+    // SHRINCS.statelessActionEnvelope takes the proof's offset and length
+    // from the envelope without checking them against the envelope or
+    // calldata, and SPHINCSPlusC.verify checks only that the CLAIMED length
+    // is PQ_LEN. EVM calldata reads past the end return zeros, so cutting
+    // bytes off the end of the proof while leaving its length word alone
+    // changes nothing the verifier reads, provided the bytes cut were zero.
+    // The proof ends with the last hypertree auth-path node, a 32-byte word.
+    // Masked-hash (128s) profiles zero that word's low 16 bytes, so up to
+    // 16 trailing bytes can be dropped and the proof still verifies: the
+    // same encoding malleability the stateful envelope has (see
+    // testTailTruncationAcceptedUnderMaskedProfile in SHRINCSVerifier.t.sol),
+    // never a forgery, since the verifier reads a valid proof's exact
+    // values. Under 256s the node is a full 32-byte hash and any cut
+    // corrupts it.
+
+    // The committed stateless envelope with the last `count` bytes of its
+    // proof removed, together with the ABI zero-padding after the proof.
+    // The proof's length word still claims PQ_LEN.
+    function envelopeWithProofTailCut(uint256 count)
+        internal
+        view
+        returns (bytes memory envelope)
+    {
+        envelope = committed(STATELESS, "stateless_1271_envelope");
+        uint256 padding = (32 - (StatelessLayout.PQ_LEN % 32)) % 32;
+        uint256 cut = padding + count;
+        // Memory-safe: only shrinks the length word of a fresh copy.
+        assembly ("memory-safe") {
+            mstore(envelope, sub(mload(envelope), cut))
+        }
+    }
+
+    // Number of zero bytes the committed proof ends with.
+    function proofTrailingZeroBytes() internal view returns (uint256 count) {
+        bytes memory envelope = envelopeWithProofTailCut(0);
+        while (
+            count < StatelessLayout.PQ_LEN
+                && envelope[envelope.length - 1 - count] == 0
+        ) ++count;
+    }
+
+    // Outcome of the ERC-1271 stateless path for `envelope`: true when it
+    // verifies, false when it returns invalid or reverts. Checked through
+    // the library stand-in in every profile and, where a real account can
+    // rebuild the fixture's context, through isValidSignature as well.
+    function statelessEnvelopeVerifies(bytes memory envelope)
+        internal
+        returns (bool ok)
+    {
+        SHRINCSAccountVectorExport.StatelessActionVector memory
+            vector_ = statelessVector();
+        harness.setActionContext(
+            vector_.currentSHRINCSPublicKey, vector_.context
+        );
+        try harness.isValidStatelessEnvelope(envelope) returns (bool ok_) {
+            ok = ok_;
+        } catch {
+            ok = false;
+        }
+
+        if (!statelessBundlesReplayOnAccount()) return ok;
+        SHRINCSAccountVerifierExample account = deployFixtureAccount(
+            vector_.currentSHRINCSPublicKey, vector_.context.domainSeparator
+        );
+        bool accountOk;
+        try account.isValidSignature(
+            abi.decode(vector_.message, (bytes32)), envelope
+        ) returns (
+            bytes4 result
+        ) {
+            accountOk = result == ERC1271_MAGIC_VALUE;
+        } catch {
+            accountOk = false;
+        }
+        assertEq(accountOk, ok, "account and library outcomes must agree");
+    }
+
+    function testStatelessEnvelopeCompleteProofVerifies() public {
+        vm.skip(!statelessProofsVerify());
+        assertTrue(
+            statelessEnvelopeVerifies(
+                committed(STATELESS, "stateless_1271_envelope")
+            ),
+            "the committed envelope must verify"
+        );
+        assertTrue(
+            statelessEnvelopeVerifies(envelopeWithProofTailCut(0)),
+            "dropping only the ABI padding after the proof must verify"
+        );
+    }
+
+    function testStatelessEnvelopeZeroTailCutOutcomeMatchesProfile() public {
+        vm.skip(!statelessProofsVerify());
+        // HASH_LEN != 32 is the discriminator: masked profiles zero the low
+        // 16 bytes of the final node, so cutting them changes nothing.
+        bool masked = SHRINCSParams.HASH_LEN != 32;
+        if (masked) {
+            assertGe(
+                proofTrailingZeroBytes(),
+                16,
+                "a masked profile's proof must end in 16 zero bytes"
+            );
+        }
+        assertEq(
+            statelessEnvelopeVerifies(envelopeWithProofTailCut(1)),
+            masked,
+            "1-byte proof tail cut outcome must match the profile"
+        );
+        assertEq(
+            statelessEnvelopeVerifies(envelopeWithProofTailCut(16)),
+            masked,
+            "16-byte proof tail cut outcome must match the profile"
+        );
+    }
+
+    function testStatelessEnvelopeNonzeroTailCutRejected() public {
+        vm.skip(!statelessProofsVerify());
+        // One byte more than the proof's zero suffix: the shortest cut that
+        // removes a nonzero byte, which then reads back as zero.
+        uint256 zeros = proofTrailingZeroBytes();
+        assertFalse(
+            statelessEnvelopeVerifies(envelopeWithProofTailCut(zeros + 1)),
+            "cutting a nonzero proof byte must not verify"
+        );
+        assertFalse(
+            statelessEnvelopeVerifies(envelopeWithProofTailCut(zeros + 32)),
+            "cutting past the final node must not verify"
         );
     }
 
