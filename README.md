@@ -1497,10 +1497,13 @@ calldata and envelope fields from the committed proofs without re-signing:
 bash dev/reencode-account-vectors.sh
 ```
 
-Known gap: the stateless bundles in
-`shrincs_account_wrapper_vectors_256s_sha2.json` carry proofs that no
-longer verify and need re-signing by the Rust SHA-2 signer. Their
-encoding is kept current, but they are not replayed on the account.
+The two 256s fixtures are produced by the exporter above; pass the
+profile and output path for the SHA-2 one:
+
+```bash
+FOUNDRY_PROFILE=256s-sha2 bash dev/export-account-vectors.sh \
+  test/test_vectors/shrincs_account_wrapper_vectors_256s_sha2.json
+```
 
 ## Deployment
 

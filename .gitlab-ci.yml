@@ -67,8 +67,10 @@ format-and-checks:
 # leg builds the SHA-256 suite and runs its coverage — compile, the
 # per-helper sha2 KATs, the vector-backed end-to-end suite
 # (SHRINCSSphincs256sSha2Vectors, Rust sha2 vector through the production
-# verifier), and the non-signing structural/profile suites; in-Solidity
-# signing suites stay skipped (the test signers are keccak-hardcoded).
+# verifier), the seam-routed self-signing suites, and the non-signing
+# structural/profile suites. Suites bound to keccak artifacts or too slow
+# under the sha2 precompile path stay skipped; foundry.toml lists each
+# with its reason.
 build-lint-test:
   extends: .foundry
   tags:

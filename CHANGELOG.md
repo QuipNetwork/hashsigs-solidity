@@ -73,8 +73,10 @@ The pre-1.0 minor version advances from 0.3.0.
   `verifyStatelessAction`, `rotateToFreshKey`, and `rotateFullKey` and
   the ABI-envelope stateless proof encoding. Their calldata and
   ERC-1271 envelopes are re-encoded for the fixed layout; proofs, keys,
-  and contexts are unchanged. The stateless proofs in the 256s SHA-2
-  fixture were already invalid before 0.4.0 and still need re-signing.
+  and contexts are unchanged, except in the 256s SHA-2 fixture: its
+  stateless proofs were already invalid before 0.4.0, so it is re-signed
+  with `dev/export-account-vectors.sh` under the `256s-sha2` profile.
+  `SHRINCSAccountVectorExport` now runs under that profile.
 - `SHRINCS.statelessActionEnvelope` NatSpec claimed a malformed envelope
   always reverts or returns false. The re-tag does not bound the proof,
   so an envelope missing a zero proof tail is accepted; the comment and

@@ -149,9 +149,7 @@ contract SHRINCSAccountFixtureLibraryHarness {
 //     keccak256(abi.encode(DOMAIN_TAG, 31337, FIXTURE_ACCOUNT)).
 //     The account is placed at that address in the state the bundle was
 //     signed against and the committed calldata/envelope is executed,
-//     asserting the result and the account state afterwards. The SHA-2
-//     fixture's stateless bundles are excluded: see
-//     statelessBundlesReplayOnAccount.
+//     asserting the result and the account state afterwards.
 //
 //  3. Library replay (128s profiles). The Rust-generated 128s fixtures use
 //     synthetic per-bundle domain separators (hashes of fixed labels in
@@ -168,13 +166,13 @@ contract SHRINCSAccountFixtureLibraryHarness {
 //
 // Regeneration. When the account ABI changes but the proofs do not, the
 // calldata/envelope fields are re-derived from the committed proofs without
-// re-signing (needed at 128s and for the SHA-2 suite, where in-Solidity
-// signing is unavailable): dev/reencode-account-vectors.sh runs
+// re-signing (needed at 128s, where in-Solidity signing is infeasible):
+// dev/reencode-account-vectors.sh runs
 // testReencodeFixture under each profile with
 // SHRINCS_REENCODE_ACCOUNT_VECTORS=true. It rewrites only derived fields;
 // every proof, key, context, and message byte is carried over unchanged.
-// New proofs come from dev/export-account-vectors.sh (256s keccak) or the
-// hashsigs-rs generator (128s).
+// New proofs come from dev/export-account-vectors.sh (256s, either hash
+// suite) or the hashsigs-rs generator (128s).
 contract SHRINCSAccountVectorFixturesTest is Test {
     bytes4 internal constant ERC1271_MAGIC_VALUE = 0x1626ba7e;
 
@@ -203,25 +201,6 @@ contract SHRINCSAccountVectorFixturesTest is Test {
 
     function is256s() internal pure returns (bool) {
         return SHRINCSParams.HASH_LEN == 32;
-    }
-
-    // Whether this profile's stateless-proof bundles can be executed on
-    // the account. 128s: no account can rebuild the synthetic context (see
-    // (3) above). 256s SHA-2: the committed stateless proofs predate later
-    // hashing changes and no longer verify under any encoding (they already
-    // failed on the pre-compact account, where the 256s keccak fixture
-    // passed); only a SHA-2 signer can re-sign them, and the in-Solidity
-    // signers are keccak-only. Until the fixture is regenerated from
-    // hashsigs-rs its stateless bundles get the drift check only. The
-    // stateful bundle is unaffected and replays under both 256s suites.
-    function statelessBundlesReplayOnAccount() internal pure returns (bool) {
-        return is256s() && HashSuite.HASH_SUITE_ID != 2;
-    }
-
-    // Whether this profile's committed stateless proofs verify at all: every
-    // profile except 256s SHA-2 (see statelessBundlesReplayOnAccount).
-    function statelessProofsVerify() internal pure returns (bool) {
-        return !is256s() || HashSuite.HASH_SUITE_ID != 2;
     }
 
     function fixturePath() internal pure returns (string memory) {
@@ -541,7 +520,7 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     }
 
     function testStatelessActionFixtureReplaysOnAccount() public {
-        vm.skip(!statelessBundlesReplayOnAccount());
+        vm.skip(!is256s());
         SHRINCSAccountVectorExport.StatelessActionVector memory vector_ =
             statelessVector();
         SHRINCSAccountVerifierExample account = deployFixtureAccount(
@@ -579,7 +558,7 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     }
 
     function testStatefulOnlyRotationFixtureReplaysOnAccount() public {
-        vm.skip(!statelessBundlesReplayOnAccount());
+        vm.skip(!is256s());
         SHRINCSAccountVectorExport.StatefulOnlyRotationVector memory
             vector_ = statefulRotationVector();
         SHRINCSAccountVerifierExample account = deployFixtureAccount(
@@ -609,7 +588,7 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     }
 
     function testFullRotationFixtureReplaysOnAccount() public {
-        vm.skip(!statelessBundlesReplayOnAccount());
+        vm.skip(!is256s());
         SHRINCSAccountVectorExport.FullRotationVector memory vector_ =
             fullRotationVector();
         SHRINCSAccountVerifierExample account = deployFixtureAccount(
@@ -785,7 +764,7 @@ contract SHRINCSAccountVectorFixturesTest is Test {
             ok = false;
         }
 
-        if (!statelessBundlesReplayOnAccount()) return ok;
+        if (!is256s()) return ok;
         SHRINCSAccountVerifierExample account = deployFixtureAccount(
             vector_.currentSHRINCSPublicKey, vector_.context.domainSeparator
         );
@@ -803,7 +782,6 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     }
 
     function testStatelessEnvelopeCompleteProofVerifies() public {
-        vm.skip(!statelessProofsVerify());
         assertTrue(
             statelessEnvelopeVerifies(
                 committed(STATELESS, "stateless_1271_envelope")
@@ -817,7 +795,6 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     }
 
     function testStatelessEnvelopeZeroTailCutOutcomeMatchesProfile() public {
-        vm.skip(!statelessProofsVerify());
         // HASH_LEN != 32 is the discriminator: masked profiles zero the low
         // 16 bytes of the final node, so cutting them changes nothing.
         bool masked = SHRINCSParams.HASH_LEN != 32;
@@ -841,7 +818,6 @@ contract SHRINCSAccountVectorFixturesTest is Test {
     }
 
     function testStatelessEnvelopeNonzeroTailCutRejected() public {
-        vm.skip(!statelessProofsVerify());
         // One byte more than the proof's zero suffix: the shortest cut that
         // removes a nonzero byte, which then reads back as zero.
         uint256 zeros = proofTrailingZeroBytes();
