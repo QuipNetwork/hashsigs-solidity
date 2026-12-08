@@ -1515,7 +1515,8 @@ FOUNDRY_PROFILE=production forge script \
     --rpc-url $RPC --private-key $DEPLOYER_PK --broadcast --verify
 ```
 
-SHRINCS is testnet-only. The example wrapper
+The 256s SHRINCS verifier is deployed on Base mainnet. See
+[DEPLOYMENTS.md](./DEPLOYMENTS.md) for the addresses. The example wrapper
 (`contracts/examples/SHRINCSAccountVerifierExample.sol`) is a reference
 integration, not a canonical deployment; deploy it directly with
 `forge create` when you need one.
