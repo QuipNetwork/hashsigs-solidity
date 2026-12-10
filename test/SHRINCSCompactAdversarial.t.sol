@@ -121,11 +121,27 @@ contract SHRINCSCompactAdversarialTest is SHRINCSCompactFixtures {
         );
     }
 
-    function testFuzz_badKeyLengthRejected(bytes memory badKey) public view {
+    function testFuzz_shrincsBadKeyLengthRejected(bytes memory badKey)
+        public
+        view
+    {
         vm.assume(badKey.length != 32);
         assertEq(shrincs(badKey, payload), INVALID_SIGNATURE);
+    }
+
+    function testFuzz_sphincsBadKeyLengthRejected(bytes memory badKey)
+        public
+        view
+    {
         vm.assume(badKey.length != 64);
         assertEq(sphincs(badKey, pq), INVALID_SIGNATURE);
+    }
+
+    /// @dev Each verifier's valid key, handed to the other verifier, has
+    /// the wrong length and must be rejected without a revert.
+    function testCrossVerifierKeyLengthRejected() public view {
+        assertEq(shrincs(sphincsKey, payload), INVALID_SIGNATURE);
+        assertEq(sphincs(key, pq), INVALID_SIGNATURE);
     }
 
     function testFuzz_arbitraryPayloadRejected(bytes memory junk)
@@ -170,33 +186,33 @@ contract SHRINCSCompactAdversarialTest is SHRINCSCompactFixtures {
     function sweepOffsets() internal pure returns (uint256[] memory out) {
         uint256 layers = SHRINCSParams.NUM_HYPERTREE_LAYERS;
         out = new uint256[](10 + 4 + layers * 7);
-        uint256 n;
+        uint256 count;
         uint256 pk = StatelessLayout.PK_LEN;
-        out[n++] = 0;
-        out[n++] = 40; // stateful root
-        out[n++] = StatelessLayout.STATEFUL_PUBLIC_KEY_LEN - 1;
-        out[n++] = StatelessLayout.COMMITMENT_OFFSET + 31;
-        out[n++] = StatelessLayout.PK_SEED_OFFSET;
-        out[n++] = StatelessLayout.PK_SEED_OFFSET + 31;
-        out[n++] = StatelessLayout.HYPERTREE_ROOT_OFFSET;
-        out[n++] = StatelessLayout.HYPERTREE_ROOT_OFFSET + 31;
-        out[n++] = pk + StatelessLayout.FORS_RANDOMIZER_OFFSET;
-        out[n++] = pk + StatelessLayout.FORS_RANDOMIZER_OFFSET + 31;
-        out[n++] = pk + StatelessLayout.FORS_COUNTER_OFFSET;
-        out[n++] = pk + StatelessLayout.FORS_COUNTER_OFFSET + 3;
+        out[count++] = 0;
+        out[count++] = 40; // stateful root
+        out[count++] = StatelessLayout.STATEFUL_PUBLIC_KEY_LEN - 1;
+        out[count++] = StatelessLayout.COMMITMENT_OFFSET + 31;
+        out[count++] = StatelessLayout.PK_SEED_OFFSET;
+        out[count++] = StatelessLayout.PK_SEED_OFFSET + 31;
+        out[count++] = StatelessLayout.HYPERTREE_ROOT_OFFSET;
+        out[count++] = StatelessLayout.HYPERTREE_ROOT_OFFSET + 31;
+        out[count++] = pk + StatelessLayout.FORS_RANDOMIZER_OFFSET;
+        out[count++] = pk + StatelessLayout.FORS_RANDOMIZER_OFFSET + 31;
+        out[count++] = pk + StatelessLayout.FORS_COUNTER_OFFSET;
+        out[count++] = pk + StatelessLayout.FORS_COUNTER_OFFSET + 3;
         uint256 entries = pk + StatelessLayout.FORS_ENTRIES_OFFSET;
-        out[n++] = entries; // first secret leaf
-        out[n++] = pk + StatelessLayout.FORS_LEN - 1; // last auth node
+        out[count++] = entries; // first secret leaf
+        out[count++] = pk + StatelessLayout.FORS_LEN - 1; // last auth node
         uint256 hypertree = pk + StatelessLayout.FORS_LEN;
         for (uint256 j = 0; j < layers; ++j) {
             uint256 base = hypertree + j * StatelessLayout.LAYER_LEN;
-            out[n++] = base + StatelessLayout.LAYER_PK_HASH_OFFSET;
-            out[n++] = base + StatelessLayout.LAYER_RANDOMIZER_OFFSET + 7;
-            out[n++] = base + StatelessLayout.LAYER_COUNTER_OFFSET + 3;
-            out[n++] = base + StatelessLayout.LAYER_CHAINS_OFFSET;
-            out[n++] = base + StatelessLayout.LAYER_AUTH_PATH_OFFSET - 1;
-            out[n++] = base + StatelessLayout.LAYER_AUTH_PATH_OFFSET;
-            out[n++] = base + StatelessLayout.LAYER_LEN - 1;
+            out[count++] = base + StatelessLayout.LAYER_PK_HASH_OFFSET;
+            out[count++] = base + StatelessLayout.LAYER_RANDOMIZER_OFFSET + 7;
+            out[count++] = base + StatelessLayout.LAYER_COUNTER_OFFSET + 3;
+            out[count++] = base + StatelessLayout.LAYER_CHAINS_OFFSET;
+            out[count++] = base + StatelessLayout.LAYER_AUTH_PATH_OFFSET - 1;
+            out[count++] = base + StatelessLayout.LAYER_AUTH_PATH_OFFSET;
+            out[count++] = base + StatelessLayout.LAYER_LEN - 1;
         }
     }
 

@@ -28,25 +28,33 @@ contract SHRINCSCompactMeasurementsTest is SHRINCSCompactFixtures {
     }
 
     function testMeasureStateless() public {
-        CompactCase memory c = loadCase("valid");
-        bytes memory key = abi.encodePacked(c.commitment);
+        CompactCase memory vectorCase = loadCase("valid");
+        bytes memory key = abi.encodePacked(vectorCase.commitment);
 
         uint256 start = gasleft();
-        bytes4 result =
-            verifier.verifyStateless(key, c.callerHash, c.compactPayload);
+        bytes4 result = verifier.verifyStateless(
+            key, vectorCase.callerHash, vectorCase.compactPayload
+        );
         uint256 shrincsGas = start - gasleft();
         assertEq(result, VERIFY_SELECTOR);
 
         start = gasleft();
-        result =
-            sibling.verify(c.sphincsKey, c.rawMessage, c.compactSignature);
+        result = sibling.verify(
+            vectorCase.sphincsKey,
+            vectorCase.rawMessage,
+            vectorCase.compactSignature
+        );
         uint256 siblingGas = start - gasleft();
         assertEq(result, VERIFY_SELECTOR);
 
         emit log_named_uint("verifyStateless gas", shrincsGas);
         emit log_named_uint("SPHINCSPlusC verify gas", siblingGas);
-        emit log_named_uint("ABI envelope bytes", c.abiEnvelope.length);
-        emit log_named_uint("payload bytes", c.compactPayload.length);
+        emit log_named_uint(
+            "ABI envelope bytes", vectorCase.abiEnvelope.length
+        );
+        emit log_named_uint(
+            "payload bytes", vectorCase.compactPayload.length
+        );
         emit log_named_uint(
             "SHRINCS runtime bytes", address(verifier).code.length
         );

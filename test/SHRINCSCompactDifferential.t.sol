@@ -56,21 +56,38 @@ contract SHRINCSCompactDifferentialTest is SHRINCSCompactFixtures {
         bytes32 installed = loadCase("valid").commitment;
         string[7] memory names = caseNames();
         for (uint256 i = 0; i < names.length; ++i) {
-            CompactCase memory c = loadCase(names[i]);
-            assertShrincsVerdict(c, installed, c.callerHash, c.expectedValid);
+            CompactCase memory vectorCase = loadCase(names[i]);
             assertShrincsVerdict(
-                c, c.commitment, c.callerHash, c.expectedValid
+                vectorCase,
+                installed,
+                vectorCase.callerHash,
+                vectorCase.expectedValid
             );
-            assertSphincsVerdict(c, c.rawMessage, c.expectedSphincsValid);
+            assertShrincsVerdict(
+                vectorCase,
+                vectorCase.commitment,
+                vectorCase.callerHash,
+                vectorCase.expectedValid
+            );
+            assertSphincsVerdict(
+                vectorCase,
+                vectorCase.rawMessage,
+                vectorCase.expectedSphincsValid
+            );
         }
     }
 
     function testWrongHashRejected() public view {
-        CompactCase memory c = loadCase("valid");
+        CompactCase memory vectorCase = loadCase("valid");
         assertShrincsVerdict(
-            c, c.commitment, c.callerHash ^ bytes32(uint256(1)), false
+            vectorCase,
+            vectorCase.commitment,
+            vectorCase.callerHash ^ bytes32(uint256(1)),
+            false
         );
-        assertSphincsVerdict(c, c.rawMessage ^ bytes32(uint256(1)), false);
+        assertSphincsVerdict(
+            vectorCase, vectorCase.rawMessage ^ bytes32(uint256(1)), false
+        );
     }
 
     /// @dev The in-Solidity signed fixture SHRINCSStatelessDelegation uses,
@@ -120,29 +137,35 @@ contract SHRINCSCompactDifferentialTest is SHRINCSCompactFixtures {
     }
 
     function assertShrincsVerdict(
-        CompactCase memory c,
+        CompactCase memory vectorCase,
         bytes32 installed,
         bytes32 hash,
         bool expectedValid
     ) internal view {
         assertEq(
             verifier.verifyStateless(
-                abi.encodePacked(installed), hash, c.compactPayload
+                abi.encodePacked(installed), hash, vectorCase.compactPayload
             ),
             expectedValid ? VERIFY_SELECTOR : INVALID_SIGNATURE,
-            string.concat("SHRINCS verdict differs from Rust: ", c.name)
+            string.concat(
+                "SHRINCS verdict differs from Rust: ", vectorCase.name
+            )
         );
     }
 
     function assertSphincsVerdict(
-        CompactCase memory c,
+        CompactCase memory vectorCase,
         bytes32 message,
         bool expectedValid
     ) internal view {
         assertEq(
-            sibling.verify(c.sphincsKey, message, c.compactSignature),
+            sibling.verify(
+                vectorCase.sphincsKey, message, vectorCase.compactSignature
+            ),
             expectedValid ? VERIFY_SELECTOR : INVALID_SIGNATURE,
-            string.concat("SPHINCSPlusC verdict differs from Rust: ", c.name)
+            string.concat(
+                "SPHINCSPlusC verdict differs from Rust: ", vectorCase.name
+            )
         );
     }
 
