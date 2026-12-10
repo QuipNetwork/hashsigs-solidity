@@ -302,7 +302,7 @@ script asserts the sibling is present before broadcasting.
 | Address | `0x650fE657d289F354352243100ae5d5c3cAe214B7` |
 | Stateless delegate | `SPHINCSPlusC256sKeccak` (below) |
 | Runtime codehash | `0x9c9dd934756e8a205417f75b0cda295d3da7b1a1c422dfeea598184cc9e2d48a` |
-| Chains deployed | *(none yet)* |
+| Chains deployed | Base Sepolia (84532), OP Sepolia (11155420) |
 
 Each SHRINCS verifier's `verifyStateless` delegates to the pinned
 SPHINCSPlusC sibling in the next table; deploy the sibling first (step 2).
@@ -329,7 +329,7 @@ the fixed-layout `StatelessLayout` PQ section (see
 | Key format | `abi.encode(pkSeed, hypertreeRoot)` |
 | Signature format | fixed `StatelessLayout` PQ section (`PQ_LEN` bytes) |
 | Runtime codehash | `0xf85c8a48ba654fe1111a0a180f46d29918b640c7e0380898cbcc4c05560a8f70` |
-| Chains deployed | *(none yet)* |
+| Chains deployed | Base Sepolia (84532), OP Sepolia (11155420) |
 
 ### Experimental 128-bit profiles — not deployable
 
