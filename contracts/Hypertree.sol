@@ -172,7 +172,6 @@ library Hypertree {
     /// @dev Private: no length check of its own. Precondition:
     /// layerSig.length == StatelessLayout.LAYER_LEN and pkSeedBytes is a
     /// 32-byte slice, both guaranteed by verifyHypertree, its only caller.
-    /// See DECISIONS_REQUIRED.md before making this internal.
     function _verifyWotsC32(
         bytes calldata pkSeedBytes,
         uint32 layer,
@@ -315,8 +314,7 @@ library Hypertree {
     // 4. Return the reconstructed subtree root.
     /// @dev Private: no length check of its own. Precondition:
     /// authPath.length == height * 32 and pkSeed is a 32-byte slice, both
-    /// guaranteed by verifyHypertree, its only caller. See
-    /// DECISIONS_REQUIRED.md before making this internal.
+    /// guaranteed by verifyHypertree, its only caller.
     function _hypertreeRootFromPath32(
         uint32 height,
         bytes calldata pkSeed,

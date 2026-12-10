@@ -388,7 +388,7 @@ library FORSMinusC {
             uint32 forsTreeIndex = uint32(tree);
             // Rebuild this FORS tree root from the revealed leaf and
             // authentication path.
-            bytes32 root = forsEntryRoot32(
+            bytes32 root = _forsEntryRoot32(
                 pkSeed,
                 treeIndex,
                 leafIndex,
@@ -422,7 +422,7 @@ library FORSMinusC {
         );
     }
 
-    // forsEntryRoot32: Rebuild one FORS tree root from a fixed-layout entry
+    // _forsEntryRoot32: Rebuild one FORS tree root from a fixed-layout entry
     // secretLeaf || authPath[a], a = FORS_TREE_HEIGHT.
     // 1. Construct the shared address prefix for this hypertree tree/leaf
     // location.
@@ -431,16 +431,17 @@ library FORSMinusC {
     // 4. Rebuild each parent node with the correct left/right ordering and
     // address.
     // 5. Return the reconstructed root for this FORS tree.
-    /// @dev Precondition: entry.length == StatelessLayout.FORS_ENTRY_LEN,
-    /// guaranteed by verifyForsCAndReturnRoot's length check.
-    function forsEntryRoot32(
+    /// @dev Private: no length check of its own. Precondition:
+    /// entry.length == StatelessLayout.FORS_ENTRY_LEN, guaranteed by
+    /// verifyForsCAndReturnRoot, its only caller.
+    function _forsEntryRoot32(
         bytes calldata pkSeed,
         uint64 treeIndex,
         uint32 leafIndex,
         uint32 forsTreeIndex,
         uint32 entryLeafIndex,
         bytes calldata entry
-    ) internal view returns (bytes32 node) {
+    ) private view returns (bytes32 node) {
         // Build the shared address prefix used by all nodes in this FORS tree
         // location.
         uint256 addressBase = forsAddressBase(treeIndex, leafIndex);

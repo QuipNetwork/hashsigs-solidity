@@ -48,8 +48,9 @@ import {SHRINCSParams} from "shrincs-profile/SHRINCSParams.sol";
 /// input; only out-of-gas reverts.
 library StatelessLayout {
     // ENCODING_VERSION: version of this fixed layout. The wallet
-    // envelope header carries it; verifiers expose it for capability
-    // detection. Bump on any change to the offsets below.
+    // envelope header and the golden vectors carry it; verifiers expose
+    // VERSION_TAG, not this constant, for capability detection. Bump on
+    // any change to the offsets below.
     uint8 internal constant ENCODING_VERSION = 1;
 
     // Public-key section -------------------------------------------------

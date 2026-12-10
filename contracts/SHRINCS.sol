@@ -247,6 +247,8 @@ library SHRINCS {
             // 32-byte slices
             // forge-lint: disable-next-line(unsafe-typecast)
             bytes32(pkSeedBytes),
+            // casting to 'bytes32' is safe because publicKeyFields returns
+            // 32-byte slices
             // forge-lint: disable-next-line(unsafe-typecast)
             bytes32(hypertreeRootBytes),
             payload[StatelessLayout.PK_LEN:StatelessLayout.PAYLOAD_LEN]
@@ -660,9 +662,8 @@ library SHRINCS {
     ///   dynamic members read as EMPTY (E1b); downstream, solc's index
     ///   bounds-check Panics on the empty/short arrays inside the
     ///   constant-bounded verify loops, and the surviving KEEP guards
-    ///   (installed-commitment match, validPublicKey shape pins, Hypertree
-    ///   layers == d, UXMSS leaf-index cap) reject the rest, so E1b lands in
-    ///   {revert, false};
+    ///   (installed-commitment match, validPublicKey shape pins, UXMSS
+    ///   leaf-index cap) reject the rest, so E1b lands in {revert, false};
     /// - framings whose in-place reads reproduce a valid signature's field
     ///   values are ACCEPTED by design: in-bounds offset aliasing, and
     ///   (the reads being bounds-checked against calldatasize, not the
