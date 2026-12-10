@@ -112,9 +112,9 @@ build-lint-test:
 # justifications; dead-code stays enabled (F-15) and surfaces as
 # informational SARIF. --fail-medium gates the pipeline on any medium+
 # finding. Each leg writes slither-$FOUNDRY_PROFILE.sarif so matrix legs
-# don't clobber each other's artifact. python:3.12-slim is multi-arch and
-# foundryup installs the matching foundry binary, so no runner arch tag is
-# needed.
+# do not clobber each other's artifact. The job pins the amd64 Docker
+# runners (lovelace, finney) because Slither analysis exceeds the arm64
+# Firecracker runner's default 2 vCPU / 4096 MiB VM size.
 slither:
   stage: analyze
   image: python:3.12-slim
@@ -168,7 +168,9 @@ slither:
 # ---------------------------------------------------------------------------
 
 # Deep forge fuzz + invariant campaign under [profile.nightly] (random seed,
-# coverage-guided corpus). Foundry is multi-arch, so no arch tag is needed.
+# coverage-guided corpus). The job pins the amd64 Docker runners (lovelace,
+# finney) because long fuzz campaigns exceed the arm64 Firecracker runner's
+# default 2 vCPU / 4096 MiB VM size.
 # Two cache entries: fuzz-failures-ci carries the failure_persist dirs (see
 # the promotion path above) with `when: always` so a failing run still
 # uploads them; nightly-corpus carries the coverage-guided corpus dirs.

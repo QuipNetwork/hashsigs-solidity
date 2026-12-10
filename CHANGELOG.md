@@ -45,13 +45,12 @@ The pre-1.0 minor version advances from 0.3.0.
   ERC-1271 action envelope carries the signature as a trailing `bytes`
   field. `SHRINCS.statelessActionEnvelope` re-tags that field in place
   with the same unvalidated safety story as `statefulActionEnvelope`.
-- `SPHINCSPlusC.verify`, `FORSMinusC.verifyForsCAndReturnRoot` and
-  `forsEntryRoot32`, and `Hypertree.verifyHypertree` read the fixed
-  layout.
-- Breaking: `Hypertree.verifyWotsC32` and `hypertreeRootFromPath32` are
-  now `private` (`_verifyWotsC32`, `_hypertreeRootFromPath32`). They rely
-  on `verifyHypertree`'s length check and do not check lengths themselves.
-  See `DECISIONS_REQUIRED.md`.
+- `SPHINCSPlusC.verify`, `FORSMinusC.verifyForsCAndReturnRoot`, and
+  `Hypertree.verifyHypertree` read the fixed layout.
+- Breaking: `FORSMinusC.forsEntryRoot32`, `Hypertree.verifyWotsC32`, and
+  `Hypertree.hypertreeRootFromPath32` are now `private` (`_forsEntryRoot32`,
+  `_verifyWotsC32`, `_hypertreeRootFromPath32`). They rely on their caller's
+  length check and do not check lengths themselves.
 - Breaking (example only): `SHRINCSAccountVerifierExample`
   `verifyStatefulAction` and `verifyStatelessAction` are now owner-only
   and revert with `only owner` for any other caller. Both consume the
