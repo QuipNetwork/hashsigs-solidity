@@ -43,6 +43,11 @@ variables:
 # for the same hazard.
 format-and-checks:
   extends: .foundry
+  tags:
+    - docker
+    - linux
+    - x86_64
+    - amd64
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
