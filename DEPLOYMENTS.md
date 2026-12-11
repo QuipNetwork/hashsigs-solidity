@@ -215,8 +215,9 @@ anything this repo compiles. The runtime codehashes below are the pinned
 artifact's compiled runtime bytecode at this commit); confirm each with
 `cast codehash <address>` on first deploy. Base mainnet holds the historical
 V1 pair recorded below. Ethereum, Base, Base Sepolia, and OP Sepolia hold the
-historical V3 SPHINCSPlusC / V4 SHRINCS keccak pair. Base Sepolia and OP
-Sepolia hold the current V4 SPHINCSPlusC / V5 SHRINCS `256s` keccak pair.
+historical V3 SPHINCSPlusC / V4 SHRINCS keccak pair. Ethereum, Base, Base
+Sepolia, and OP Sepolia hold the current V4 SPHINCSPlusC / V5 SHRINCS `256s`
+keccak pair.
 
 CREATE3 deployer (all rows): CreateX at
 `0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`, called by
@@ -323,7 +324,7 @@ script asserts the sibling is present before broadcasting.
 | Address | `0x650fE657d289F354352243100ae5d5c3cAe214B7` |
 | Stateless delegate | `SPHINCSPlusC256sKeccak` (below) |
 | Runtime codehash | `0x9c9dd934756e8a205417f75b0cda295d3da7b1a1c422dfeea598184cc9e2d48a` |
-| Chains deployed | Base Sepolia (84532), OP Sepolia (11155420) |
+| Chains deployed | Ethereum (1), Base (8453), Base Sepolia (84532), OP Sepolia (11155420) |
 
 Each SHRINCS verifier's `verifyStateless` delegates to the pinned
 SPHINCSPlusC sibling in the next table; deploy the sibling first (step 2).
@@ -350,7 +351,7 @@ the fixed-layout `StatelessLayout` PQ section (see
 | Key format | `abi.encode(pkSeed, hypertreeRoot)` |
 | Signature format | fixed `StatelessLayout` PQ section (`PQ_LEN` bytes) |
 | Runtime codehash | `0xf85c8a48ba654fe1111a0a180f46d29918b640c7e0380898cbcc4c05560a8f70` |
-| Chains deployed | Base Sepolia (84532), OP Sepolia (11155420) |
+| Chains deployed | Ethereum (1), Base (8453), Base Sepolia (84532), OP Sepolia (11155420) |
 
 ### Experimental 128-bit profiles — not deployable
 
