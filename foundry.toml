@@ -6,6 +6,11 @@ via_ir = true
 optimizer = true
 optimizer_runs = 200
 gas_limit = "18446744073709551615" # u64::MAX
+# Run each test as one transaction, on every forge version. Forge 1.8.1
+# changed this default to true, which clears transient storage between a
+# test's calls (breaking the attestation tests) and adds base-transaction and
+# calldata cost to the measured gas. CI's forge 1.7.1 defaults to false.
+isolate = false
 # Strip solc metadata from every artifact (inherited by all profiles).
 # Deploys go through the pre-deployed CreateX singleton (see
 # DeployBase.s.sol), so no compiled artifact is address-load-bearing —
@@ -301,12 +306,15 @@ skip = [
     #    Measurements and StatelessDelegation no longer import a concrete
     #    verifier (they select artifacts by SHRINCSParams.PROFILE_ID via
     #    deployCode) and run here instead;
-    #  - AccountVectorExport, AccountInvariants, and MutationFuzz drive
-    #    stateless in-Solidity signing under randomized/export/mutation
-    #    loops; under the sha2 precompile path that is prohibitively
-    #    slow, and their sha2 correctness is already covered
-    #    deterministically by the lifted SHRINCSStatelessVectorSigner /
-    #    SHRINCSSignerKeygen suites.
+    #  - AccountInvariants and MutationFuzz drive stateless in-Solidity
+    #    signing under randomized/mutation loops; under the sha2
+    #    precompile path that is prohibitively slow, and their sha2
+    #    correctness is already covered deterministically by the lifted
+    #    SHRINCSStatelessVectorSigner / SHRINCSSignerKeygen suites.
+    #    AccountVectorExport is NOT skipped: its three deterministic
+    #    stateless signings take seconds, and it is what regenerates
+    #    shrincs_account_wrapper_vectors_256s_sha2.json
+    #    (dev/export-account-vectors.sh under this profile).
     #  - AddressTweakMutation signs stateless in-Solidity (two full
     #    signings per test, deterministic, gated by a test-only
     #    ADRS-word omission switch), which is prohibitively slow under
@@ -319,7 +327,6 @@ skip = [
     "test/SHRINCSPinned128sQ20.t.sol",
     "test/SHRINCSStatefulPolicyExamples.t.sol",
     "test/SHRINCSAccountVerifierExample.t.sol",
-    "test/SHRINCSAccountVectorExport.t.sol",
     "test/SHRINCSAccountInvariants.t.sol",
     "test/SHRINCSMutationFuzz.t.sol",
     "test/SHRINCSAddressTweakMutation.t.sol",

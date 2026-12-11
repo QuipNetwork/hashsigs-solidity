@@ -949,6 +949,19 @@ wrapper, policy-changing functions are owner-gated.
     `verifyStatefulAction(...)` / `verifyStatelessAction(...)` style
     interfaces
 
+- Consuming a signature is owner-only in the example wrapper.
+  - `verifyStatefulAction(...)` and `verifyStatelessAction(...)` spend the
+    nonce (and a stateful leaf or a stateless use) but execute nothing, so
+    an open entry point would let anyone holding a valid authorization
+    spend it before the signer does
+  - both are restricted to the owner, who verifies and acts in one
+    transaction; `isValidSignature(...)` stays open because it is a view
+  - a wrapper that needs relayer submission must verify and execute in
+    one function that reverts when execution fails, instead of lifting
+    the restriction
+  - `rotateToFreshKey(...)` and `rotateFullKey(...)` stay open: the
+    rotation is the action, so it cannot be consumed without happening
+
 - Stateless rotation is recovery-only in the example wrapper.
   - `rotateToFreshKey(...)` and `rotateFullKey(...)` both require
     `StatefulPolicy.RecoveryRotation`
@@ -1175,18 +1188,22 @@ encoding.
 
 | Measurement | default | 128s-q18 | 128s-q20 | 256s-sha2 |
 | --- | --- | --- | --- | --- |
-| `stateful.canonical_wrapper_call_gas` | 190,792 | 117,759 | 117,759 | 281,063 |
-| `stateful.erc1271_call_gas` | 167,779 | 94,746 | 94,746 | 258,050 |
-| `stateless.canonical_wrapper_call_gas` | 1,629,049 | 192,109† | 192,109† | 2,420,861 |
-| `stateless.erc1271_call_gas` | 1,606,819 | 191,906† | 191,906† | 2,398,565 |
-| `stateless.verify_stateless_delegation_gas` | 1,660,931 | 204,614 | 204,614 | 2,455,228 |
+| `stateful.canonical_wrapper_call_gas` | 191,162 | 115,299 | 115,299 | 281,436 |
+| `stateful.erc1271_call_gas` | 168,057 | 92,194 | 92,194 | 258,331 |
+| `stateless.canonical_wrapper_call_gas` | 1,504,460 | 160,022† | 159,878† | 2,269,058 |
+| `stateless.erc1271_call_gas` | 1,482,246 | 159,715† | 159,571† | 2,246,439 |
+| `stateless.verify_stateless_delegation_gas` | 1,453,718 | 167,945 | 167,705 | 2,211,622 |
 
 † raw `SHRINCS.verifyStatelessUncheckedMessage` call (wrapper context-hash derivation excluded); see README.md "Gas Measurements" for detail.
 
-Measured 2026-07-13 at each profile's own solc/`via_ir`/optimizer
+Measured 2026-12-07 with forge 1.7.1, the version CI pins, at each
+profile's own solc/`via_ir`/optimizer
 settings (default and 256s-sha2: optimizer runs 200; 128s-q18/q20 share
 the same settings). Regenerate this table with `scripts/gas-report.sh`,
 which runs every profile's `SHRINCSMeasurements` suite and re-emits it.
+The figures are execution gas: `foundry.toml` sets `isolate = false`. With
+`isolate = true`, each figure also includes the base transaction and
+calldata cost (1,945,126 for the default-profile delegation row).
 
 The default-profile stateless figures fall ~50k from earlier baselines:
 the T6 wire change drops the carried per-layer tree/leaf coordinates
@@ -1239,7 +1256,7 @@ These figures require a clean full build per profile, which
 `scripts/gas-report.sh` performs; running the single-profile command above
 over an `out/` directory a different profile already populated can read
 stale harness bytecode and shift a cell (the delegation row drifts by a few
-hundred gas from its 1,660,931 clean-build value this way).
+hundred gas from its 1,453,718 clean-build value this way).
 
 The stateful entrypoints make no external call, so their execution
 failures (including out-of-gas) simply revert. The stateless delegation
@@ -1476,6 +1493,30 @@ The export tests emit four wrapper-feedable bundle categories:
 
 These exports are intended for local tooling, debugging, and cross-repo
 vector work. They are not a production signer interface.
+
+The committed fixtures, one per profile under `test/test_vectors/`
+(`shrincs_account_wrapper_vectors*.json`), are checked by
+`test/SHRINCSAccountVectorFixtures.t.sol`: every committed calldata blob
+and ERC-1271 envelope must match what the current account ABI encodes for
+the proof beside it, and the committed bytes are executed as-is (against
+`SHRINCSAccountVerifierExample` at 256s; through the SHRINCS library at
+128s, whose Rust-generated vectors use synthetic domain separators no
+account instance reproduces).
+
+When the account ABI changes but the proofs stay valid, re-derive the
+calldata and envelope fields from the committed proofs without re-signing:
+
+```bash
+bash dev/reencode-account-vectors.sh
+```
+
+The two 256s fixtures are produced by the exporter above; pass the
+profile and output path for the SHA-2 one:
+
+```bash
+FOUNDRY_PROFILE=256s-sha2 bash dev/export-account-vectors.sh \
+  test/test_vectors/shrincs_account_wrapper_vectors_256s_sha2.json
+```
 
 ## Deployment
 
