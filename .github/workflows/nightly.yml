@@ -1,0 +1,191 @@
+name: Nightly
+
+# GitLab schedules this in the UI and does not record the hour.
+# 06:00 UTC is the stand-in. workflow_dispatch runs the same jobs.
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'schedule' }}
+
+jobs:
+  dependency-gate:
+    permissions:
+      contents: read
+      packages: read
+      actions: write
+    uses: QuipNetwork/ci-templates/.github/workflows/dependency-gate.yml@a62b9d92abd5054073efccd1a169fbf834ea0070 # ci migration
+    with:
+      image_tag: v1.2.0
+
+  fuzz-deep:
+    runs-on: [self-hosted, linux, amd64, docker]
+    timeout-minutes: 300
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+
+      - name: Restore failure cache
+        id: failure-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/fuzz
+            cache/invariant
+          key: fuzz-failures-ci-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-failures-ci-
+
+      - name: Restore corpus cache
+        id: corpus-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/fuzz-corpus
+            cache/invariant-corpus
+          key: nightly-corpus-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            nightly-corpus-
+
+      - name: Deep fuzz
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p cache/fuzz cache/invariant cache/fuzz-corpus cache/invariant-corpus
+          forge --version
+          FOUNDRY_PROFILE=nightly forge test
+
+      - name: Save failure cache
+        if: always() && steps.failure-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/fuzz
+            cache/invariant
+          key: fuzz-failures-ci-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Save corpus cache
+        if: always() && steps.corpus-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/fuzz-corpus
+            cache/invariant-corpus
+          key: nightly-corpus-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Upload failure corpus
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: |
+            cache/fuzz
+            cache/invariant
+          if-no-files-found: ignore
+
+  medusa:
+    runs-on: [self-hosted, linux, amd64, docker]
+    timeout-minutes: 300
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Restore corpus cache
+        id: corpus-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: medusa-corpus
+          key: medusa-corpus-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            medusa-corpus-
+
+      - name: Medusa fuzz
+        run: |
+          set -euo pipefail
+          mkdir -p medusa-corpus
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -w /src \
+            ghcr.io/trailofbits/eth-security-toolbox:nightly \
+            bash -c 'set -euo pipefail; git config --global --add safe.directory /src; export PATH="$HOME/.foundry/bin:$PATH"; foundryup --install v1.7.1; medusa fuzz --config medusa.json'
+
+      - name: Save corpus cache
+        if: always() && steps.corpus-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: medusa-corpus
+          key: medusa-corpus-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Upload corpus
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: medusa-corpus
+          path: medusa-corpus
+          if-no-files-found: ignore
+
+  hevm:
+    runs-on: [self-hosted, linux, amd64, docker]
+    timeout-minutes: 90
+    continue-on-error: true
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Symbolic checks
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -w /src \
+            ubuntu:24.04 \
+            bash -c 'set -euo pipefail; apt-get update; apt-get install -y --no-install-recommends curl git z3 ca-certificates; curl -fsSL https://foundry.paradigm.xyz | bash; export PATH="$HOME/.foundry/bin:$PATH"; foundryup --install v1.7.1; curl -fsSL -o /usr/local/bin/hevm https://github.com/argotorg/hevm/releases/download/release/0.58.0/hevm-x86_64-linux; chmod +x /usr/local/bin/hevm; git config --global --add safe.directory /src; forge build; hevm test --root . --match "prove_" --smttimeout 120000'

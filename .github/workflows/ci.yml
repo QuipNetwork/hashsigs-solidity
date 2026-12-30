@@ -1,0 +1,196 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'schedule' }}
+
+env:
+  FOUNDRY_FUZZ_SEED: "0x5348524e4353"
+
+jobs:
+  dependency-gate:
+    permissions:
+      contents: read
+      packages: read
+      actions: write
+    uses: QuipNetwork/ci-templates/.github/workflows/dependency-gate.yml@a62b9d92abd5054073efccd1a169fbf834ea0070 # ci migration
+    with:
+      image_tag: v1.2.0
+
+  format-and-checks:
+    runs-on: [self-hosted, linux, amd64, docker]
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+
+      - name: Format and checks
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          forge --version
+          test ! -f remappings.txt
+          forge fmt --check
+          scripts/check-line-length.sh
+          scripts/check-production-profiles.sh
+
+  build-lint-test:
+    runs-on: [self-hosted, linux, amd64, docker]
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        profile:
+          - ci
+          - test-128s-q18
+          - test-128s-q20
+          - 256s-sha2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+
+      - name: Restore fuzz failure cache
+        id: fuzz-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/fuzz
+            cache/invariant
+          key: fuzz-failures-${{ matrix.profile }}-${{ github.sha }}
+          restore-keys: |
+            fuzz-failures-${{ matrix.profile }}-
+
+      - name: Build, lint, and test
+        env:
+          FOUNDRY_PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p cache/fuzz cache/invariant
+          forge --version
+          forge build
+          forge lint --deny warnings contracts/ test/ script/
+          forge test
+
+      - name: Save fuzz failure cache
+        if: always() && steps.fuzz-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/fuzz
+            cache/invariant
+          key: fuzz-failures-${{ matrix.profile }}-${{ github.sha }}
+
+  slither:
+    runs-on: [self-hosted, linux, amd64, docker]
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+      actions: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        profile:
+          - ci
+          - test-128s-q18
+          - test-128s-q20
+          - 256s-sha2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+
+      - name: Install Slither
+        run: |
+          set -euo pipefail
+          if ! python3 -m venv /tmp/slither-venv; then
+            rm -rf /tmp/slither-venv
+            if [ "$(id -u)" -eq 0 ]; then
+              apt-get update -qq
+              apt-get install -y -qq python3 python3-venv python3-pip ca-certificates git
+            else
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq python3 python3-venv python3-pip ca-certificates git
+            fi
+            python3 -m venv /tmp/slither-venv
+          fi
+          /tmp/slither-venv/bin/pip install --no-cache-dir "slither-analyzer==0.11.5"
+          echo "/tmp/slither-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Run Slither
+        env:
+          FOUNDRY_PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          slither . --config-file slither.config.json --fail-medium \
+            --sarif "slither-${FOUNDRY_PROFILE}.sarif"
+
+      - name: Upload SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: slither-${{ matrix.profile }}
+          path: slither-${{ matrix.profile }}.sarif
+          if-no-files-found: ignore
+
+      - name: Upload SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: slither-${{ matrix.profile }}.sarif
+          category: slither-${{ matrix.profile }}
