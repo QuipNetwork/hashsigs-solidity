@@ -213,9 +213,10 @@ canonical CreateX singleton; they are chain-invariant and independent of
 anything this repo compiles. The runtime codehashes below are the pinned
 `RUNTIME_CODEHASH` values from the deploy scripts (keccak256 of each
 artifact's compiled runtime bytecode at this commit); confirm each with
-`cast codehash <address>` on first deploy. Base mainnet currently has only the historical V1 256s-keccak pair recorded
-below; no V2 verifier is live. All eight V2 verifier addresses are currently
-undeployed.
+`cast codehash <address>` on first deploy. Base mainnet holds the historical
+V1 pair recorded below. Ethereum, Base, Base Sepolia, and OP Sepolia hold the
+historical V3 SPHINCSPlusC / V4 SHRINCS keccak pair. Base Sepolia and OP
+Sepolia hold the current V4 SPHINCSPlusC / V5 SHRINCS `256s` keccak pair.
 
 CREATE3 deployer (all rows): CreateX at
 `0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`, called by
@@ -230,7 +231,27 @@ scheme (see below). Predict with the GUARDED salt
 (`computeCreate3Address(guardedSalt)`), deploy with the RAW salt
 (`deployCreate3(rawSalt, initCode)`).
 
-### V3 SPHINCSPlusC / V4 SHRINCS canonical salts and addresses
+### V4 SPHINCSPlusC / V5 SHRINCS canonical salts and addresses
+
+V4 SPHINCSPlusC and V5 SHRINCS switch the stateless signature wire format to
+the fixed `StatelessLayout` encoding (`docs/compact-stateless-encoding.md`).
+V3 and V4 ABI-envelope stateless signatures are intentionally incompatible.
+
+| Label | Raw salt | Guarded salt |
+|---|---|---|
+| `QUIP:SPHINCSPlusC256sKeccak:V4.0` | `0xc68b64770da7914deb0ef238b048a0bf3b5f6a26006a9ffe1e7c0977360779cf` | `0xe1c9e83095e883b7bf733fd6af0ed2c46cf0587236b68d191a24cff68fd02791` |
+| `QUIP:SPHINCSPlusC256sSha2:V4.0` | `0xc68b64770da7914deb0ef238b048a0bf3b5f6a2600c57fbe70d94d19c28262b1` | `0x906008686532f5376962cd921307ee562b6f2ce2720e5c9d3ad971742c943701` |
+| `QUIP:SHRINCS256sKeccak:V5.0` | `0xc68b64770da7914deb0ef238b048a0bf3b5f6a2600cfa41440ca706b048cd132` | `0x15e7bf231c1a37d7cb6b444ee49cd26a9414ed74386b92ef495866b25c29357e` |
+| `QUIP:SHRINCS256sSha2:V5.0` | `0xc68b64770da7914deb0ef238b048a0bf3b5f6a2600523693d16c8d015739ace9` | `0xf717e86600956b9dc8e486144fd9abd4c411a5fdfaa105073b229421e1809dda` |
+
+| Label | Address |
+|---|---|
+| `QUIP:SPHINCSPlusC256sKeccak:V4.0` | `0xD0bADF4aF24f2CaF2AAf82a31c7296002CcD62e4` |
+| `QUIP:SPHINCSPlusC256sSha2:V4.0` | `0x04769450b5ddc401f7DEFD0f05AaE47b6871C35f` |
+| `QUIP:SHRINCS256sKeccak:V5.0` | `0x650fE657d289F354352243100ae5d5c3cAe214B7` |
+| `QUIP:SHRINCS256sSha2:V5.0` | `0x5484f259DFe230C7f8A42A6209DF657bD5d00b2A` |
+
+### Historical V3 SPHINCSPlusC / V4 SHRINCS salts and addresses
 
 V3 adds the FIPS 205 `WOTS_PK` and `FORS_ROOTS` address tweaks to stateless
 public-key compression. V2 signatures are intentionally incompatible.
@@ -242,12 +263,12 @@ public-key compression. V2 signatures are intentionally incompatible.
 | `QUIP:SHRINCS256sKeccak:V4.0` | `0xc68b64770da7914deb0ef238b048a0bf3b5f6a26003f7dd8e8760c5bee575d41` | `0xd12475c13ac874d99caa4e4635f4bfed0589d77311f16dae69e6e50910e1fe93` |
 | `QUIP:SHRINCS256sSha2:V4.0` | `0xc68b64770da7914deb0ef238b048a0bf3b5f6a2600e954dd09c4d7694f04120b` | `0x30c5947889b04fdbd37aa804ce200711b71f5abd2b05a59f0208a51528023129` |
 
-| Label | Address |
-|---|---|
-| `QUIP:SPHINCSPlusC256sKeccak:V3.0` | `0xe52707C5D76E2F7c3314cF3dcc340eB9BbAE3864` |
-| `QUIP:SPHINCSPlusC256sSha2:V3.0` | `0x55346bdc46Cf36C844c0f708041C916c0B65718f` |
-| `QUIP:SHRINCS256sKeccak:V4.0` | `0xF2f9E6D692da41b089c3c261c41509669eEc5567` |
-| `QUIP:SHRINCS256sSha2:V4.0` | `0x10eE478959bD9cd9E99573cf208D217d704C2FF5` |
+| Label | Address | Runtime codehash |
+|---|---|---|
+| `QUIP:SPHINCSPlusC256sKeccak:V3.0` | `0xe52707C5D76E2F7c3314cF3dcc340eB9BbAE3864` | `0xe8d1cd0765874bac8238d6c8790c9916d0b2a332e5abe7fd50d8ecec48a71954` |
+| `QUIP:SPHINCSPlusC256sSha2:V3.0` | `0x55346bdc46Cf36C844c0f708041C916c0B65718f` | `0x0b8695da83eb5afcfe6a63b48a5001cb6b4813082c23434146324d8f16253e6a` |
+| `QUIP:SHRINCS256sKeccak:V4.0` | `0xF2f9E6D692da41b089c3c261c41509669eEc5567` | `0xe9319929e0ec163221e849962606feead3e41865677b63a96662b2ecdad78426` |
+| `QUIP:SHRINCS256sSha2:V4.0` | `0x10eE478959bD9cd9E99573cf208D217d704C2FF5` | `0x6b72096a091dbe8bb23b698f034a77f031d6b6a65cc5fb962255885eb3ad9560` |
 
 ### Historical V2 salts and addresses
 
@@ -296,13 +317,13 @@ script asserts the sibling is present before broadcasting.
 |---|---|
 | Contract | `SHRINCS256sKeccak` |
 | Build profile | `production` |
-| CREATE3 salt label | `QUIP:SHRINCS256sKeccak:V4.0` |
+| CREATE3 salt label | `QUIP:SHRINCS256sKeccak:V5.0` |
 | `PROFILE_TAG()` | `keccak256("shrincs-256s-keccak")` |
-| `VERSION_TAG()` | `keccak256("quip.shrincs-verifier.v4")` |
-| Address | `0xF2f9E6D692da41b089c3c261c41509669eEc5567` |
+| `VERSION_TAG()` | `keccak256("quip.shrincs-verifier.v5")` |
+| Address | `0x650fE657d289F354352243100ae5d5c3cAe214B7` |
 | Stateless delegate | `SPHINCSPlusC256sKeccak` (below) |
-| Runtime codehash | `0xe9319929e0ec163221e849962606feead3e41865677b63a96662b2ecdad78426` |
-| Chains deployed | *(none yet)* |
+| Runtime codehash | `0x9c9dd934756e8a205417f75b0cda295d3da7b1a1c422dfeea598184cc9e2d48a` |
+| Chains deployed | Base Sepolia (84532), OP Sepolia (11155420) |
 
 Each SHRINCS verifier's `verifyStateless` delegates to the pinned
 SPHINCSPlusC sibling in the next table; deploy the sibling first (step 2).
@@ -314,21 +335,22 @@ The stateless delegates. Each SHRINCS verifier pins its profile's sibling
 address (its `SPHINCS_PLUS_C_VERIFIER` constant) and forwards stateless
 verification to it. A SPHINCSPlusC verifier is also usable on its own as
 a bare ERC-7913 stateless verifier: `key` is
-`abi.encode(bytes32 pkSeed, bytes32 hypertreeRoot)` and the signature
-envelope is `abi.encode(StatelessSignature)`, with no commitment logic.
+`abi.encode(bytes32 pkSeed, bytes32 hypertreeRoot)` and the signature is
+the fixed-layout `StatelessLayout` PQ section (see
+`docs/compact-stateless-encoding.md`), with no commitment logic.
 
 | Field | 256s |
 |---|---|
 | Contract | `SPHINCSPlusC256sKeccak` |
 | Build profile | `production` |
-| CREATE3 salt label | `QUIP:SPHINCSPlusC256sKeccak:V3.0` |
+| CREATE3 salt label | `QUIP:SPHINCSPlusC256sKeccak:V4.0` |
 | `PROFILE_TAG()` | `keccak256("shrincs-256s-keccak")` |
-| `VERSION_TAG()` | `keccak256("quip.sphincsplusc-verifier.v3")` |
-| Address | `0xe52707C5D76E2F7c3314cF3dcc340eB9BbAE3864` |
+| `VERSION_TAG()` | `keccak256("quip.sphincsplusc-verifier.v4")` |
+| Address | `0xD0bADF4aF24f2CaF2AAf82a31c7296002CcD62e4` |
 | Key format | `abi.encode(pkSeed, hypertreeRoot)` |
-| Signature envelope | `abi.encode(StatelessSignature)` |
-| Runtime codehash | `0xe8d1cd0765874bac8238d6c8790c9916d0b2a332e5abe7fd50d8ecec48a71954` |
-| Chains deployed | *(none yet)* |
+| Signature format | fixed `StatelessLayout` PQ section (`PQ_LEN` bytes) |
+| Runtime codehash | `0xf85c8a48ba654fe1111a0a180f46d29918b640c7e0380898cbcc4c05560a8f70` |
+| Chains deployed | Base Sepolia (84532), OP Sepolia (11155420) |
 
 ### Experimental 128-bit profiles — not deployable
 
@@ -360,12 +382,12 @@ deploy.
 | Field | SHRINCS256sSha2 | SPHINCSPlusC256sSha2 |
 |---|---|---|
 | Build profile | `production-256s-sha2` | `production-256s-sha2` |
-| CREATE3 salt label | `QUIP:SHRINCS256sSha2:V4.0` | `QUIP:SPHINCSPlusC256sSha2:V3.0` |
+| CREATE3 salt label | `QUIP:SHRINCS256sSha2:V5.0` | `QUIP:SPHINCSPlusC256sSha2:V4.0` |
 | `PROFILE_TAG()` | `keccak256("shrincs-256s-sha2")` | `keccak256("shrincs-256s-sha2")` |
-| `VERSION_TAG()` | `keccak256("quip.shrincs-verifier.v4")` | `keccak256("quip.sphincsplusc-verifier.v3")` |
-| Address | `0x10eE478959bD9cd9E99573cf208D217d704C2FF5` | `0x55346bdc46Cf36C844c0f708041C916c0B65718f` |
+| `VERSION_TAG()` | `keccak256("quip.shrincs-verifier.v5")` | `keccak256("quip.sphincsplusc-verifier.v4")` |
+| Address | `0x5484f259DFe230C7f8A42A6209DF657bD5d00b2A` | `0x04769450b5ddc401f7DEFD0f05AaE47b6871C35f` |
 | Stateless delegate | `SPHINCSPlusC256sSha2` (right) | — |
-| Runtime codehash | `0x6b72096a091dbe8bb23b698f034a77f031d6b6a65cc5fb962255885eb3ad9560` | `0x0b8695da83eb5afcfe6a63b48a5001cb6b4813082c23434146324d8f16253e6a` |
+| Runtime codehash | `0xb9ccfe85af68a63a0ad5c5fcc0a01f7d95e22f3ef93108622b2da73819fb826c` | `0xfeebef695cd40c3771dc103a1a9cb2a8147a9fb0e85e0ed1a2ddb5e991d6a9fe` |
 | Chains deployed | *(none yet)* | *(none yet)* |
 
 ## Superseded: permissionless-salt deployments
