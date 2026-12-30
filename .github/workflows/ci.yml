@@ -194,3 +194,121 @@ jobs:
         with:
           sarif_file: slither-${{ matrix.profile }}.sarif
           category: slither-${{ matrix.profile }}
+
+  pack-npm:
+    needs: [format-and-checks, build-lint-test, slither]
+    runs-on: [self-hosted, linux, amd64, docker]
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event.pull_request.head.repo.full_name == null ||
+       github.event.pull_request.head.repo.full_name == '')
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Pack and verify npm tarball
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p pkg
+          npm pack --ignore-scripts --pack-destination pkg
+          shopt -s nullglob
+          tarballs=(pkg/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "expected one npm tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+          listing="$(tar -tzf "$tarball")"
+          for required in package/package.json package/README.md package/COPYING package/contracts/; do
+            grep -q "^${required}" <<< "$listing"
+          done
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$REF_TYPE" = "tag" ]; then
+            if [ "$REF_NAME" != "v${version}" ]; then
+              echo "tag ${REF_NAME} does not match package.json version v${version}" >&2
+              exit 1
+            fi
+          else
+            npm publish "./${tarball}" --access public --tag ci --dry-run
+          fi
+
+      - name: Upload npm tarball
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: pkg/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  # npm trusted publishing requires a GitHub-hosted runner. Build, test, and
+  # packing stay on the self-hosted runners. This job only publishes the tarball.
+  publish-npm:
+    needs: [pack-npm, dependency-gate]
+    runs-on: ubuntu-latest
+    if: >-
+      github.repository_owner == 'QuipNetwork' &&
+      github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') &&
+      needs.pack-npm.result == 'success' &&
+      needs.dependency-gate.result == 'success'
+    environment: npm
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Download npm tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: pkg
+
+      - name: Publish to npm
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(pkg/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "expected one npm tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          tarball="./${tarballs[0]}"
+          version="${TAG#v}"
+          pkg="@quip.network/hashsigs-solidity"
+          if [ -n "$(npm view "${pkg}@${version}" version 2>/dev/null || true)" ]; then
+            echo "${pkg}@${version} is already published on npm; nothing to do."
+            exit 0
+          fi
+          dist_tag="latest"
+          case "$version" in
+            *-*)
+              dist_tag="$(printf '%s' "${version#*-}" | sed -E 's/[^A-Za-z].*$//')"
+              [ -n "$dist_tag" ] || dist_tag="next"
+              ;;
+          esac
+          npm publish "$tarball" --access public --tag "$dist_tag" --provenance
