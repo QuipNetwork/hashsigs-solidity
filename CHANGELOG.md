@@ -2,6 +2,107 @@
 
 ## Unreleased
 
+Package version is 0.4.0. The stateless verifier signature format
+changes incompatibly, a breaking change under CODINGSTANDARDS section 7.
+The pre-1.0 minor version advances from 0.3.0.
+
+### Changed
+- Breaking: `SHRINCSVerifier.verifyStateless` and
+  `SPHINCSPlusCVerifier.verify` now take the fixed-layout stateless
+  signature instead of the ABI envelope (QUI-1328). The ABI envelope was
+  91,680 bytes on 256s and exceeded the WalletConnect relay payload cap.
+  The fixed layout is 29,256 bytes on 256s (`PK || PQ`) and 29,092 bytes
+  for the SPHINCSPlusC signature (`PQ`). `contracts/StatelessLayout.sol`
+  defines it and every size derives from `SHRINCSParams`. See
+  `docs/compact-stateless-encoding.md`.
+- Revert model on both stateless entry points: a wrong signature
+  length, a malformed key, or a failed check returns `0xffffffff`. Only
+  out-of-gas reverts, and `verifyStateless` still reverts on an
+  undeployed sibling. The ABI envelope's framing malleability, including
+  the masked-profile tail truncation, is gone.
+- `SHRINCS.prepareStatelessDelegation` takes the fixed-layout payload
+  and returns `(ok, pkSeed, hypertreeRoot, signature)` with the PQ section
+  as a calldata slice.
+- `VERSION_TAG` is `quip.shrincs-verifier.v5` and
+  `quip.sphincsplusc-verifier.v4`. Runtime codehash pins for the four
+  256s verifiers changed (deploy scripts and `DEPLOYMENTS.md`). CREATE3
+  salt labels move to `SPHINCSPlusC*:V4.0` and `SHRINCS*:V5.0`, giving
+  new addresses: the V3/V4 keccak addresses already hold the v0.3.0
+  bytecode on Ethereum, Base, Base Sepolia, and OP Sepolia.
+- Measured on 256s keccak with forge 1.7.1, the version CI pins: the
+  `stateless.verify_stateless_delegation_gas` measurement fell from
+  1,660,710 to 1,453,718 gas. That is execution only. Including the base
+  transaction and calldata cost (`isolate = true`), it fell from 2,433,134
+  to 1,945,126 gas.
+  Production runtime is 4,685 bytes (SHRINCS)
+  and 3,720 bytes (SPHINCSPlusC), from 4,581 and 4,148.
+
+- Breaking: the `SHRINCS` library stateless functions
+  (`verifyStateless`, `rotateStatefulViaStateless`, `statelessRotate`,
+  `verifyStatelessUncheckedMessage`) take the fixed-layout signature as
+  `bytes calldata`. The example wallet's `verifyStatelessAction`,
+  `rotateToFreshKey`, and `rotateFullKey` follow, and its stateless
+  ERC-1271 action envelope carries the signature as a trailing `bytes`
+  field. `SHRINCS.statelessActionEnvelope` re-tags that field in place
+  with the same unvalidated safety story as `statefulActionEnvelope`.
+- `SPHINCSPlusC.verify`, `FORSMinusC.verifyForsCAndReturnRoot`, and
+  `Hypertree.verifyHypertree` read the fixed layout.
+- Breaking: `FORSMinusC.forsEntryRoot32`, `Hypertree.verifyWotsC32`, and
+  `Hypertree.hypertreeRootFromPath32` are now `private` (`_forsEntryRoot32`,
+  `_verifyWotsC32`, `_hypertreeRootFromPath32`). They rely on their caller's
+  length check and do not check lengths themselves.
+- Breaking (example only): `SHRINCSAccountVerifierExample`
+  `verifyStatefulAction` and `verifyStatelessAction` are now owner-only
+  and revert with `only owner` for any other caller. Both consume the
+  nonce and a leaf or stateless use without executing anything, so an
+  open entry point let a third party spend a pending authorization. The
+  rotation entry points and `isValidSignature` are unchanged.
+
+### Added
+- Golden vectors `test/test_vectors/stateless-compact-256s.json` for
+  the SDK encoder. Test-only struct types
+  `test/helpers/StatelessSignatureTypes.sol` and encoders
+  `SHRINCSTestCodec.encodeCompactPayload` and `encodeCompactSignature`.
+- `test/SHRINCSAccountVectorFixtures.t.sol` checks the committed
+  account-wrapper fixtures: their calldata and ERC-1271 envelopes must
+  match the current account ABI, and the committed bytes are executed
+  directly. `dev/reencode-account-vectors.sh` re-derives those fields
+  from the committed proofs after an ABI change.
+- Tests pinning the stateless action envelope's proof boundary: a
+  proof cut short by zero bytes still verifies under the 128s profiles,
+  and a cut that removes a nonzero byte never does.
+
+### Fixed
+- The four `test/test_vectors/shrincs_account_wrapper_vectors*.json`
+  fixtures still carried the pre-0.4.0 selectors for
+  `verifyStatelessAction`, `rotateToFreshKey`, and `rotateFullKey` and
+  the ABI-envelope stateless proof encoding. Their calldata and
+  ERC-1271 envelopes are re-encoded for the fixed layout; proofs, keys,
+  and contexts are unchanged, except in the 256s SHA-2 fixture: its
+  stateless proofs were already invalid before 0.4.0, so it is re-signed
+  with `dev/export-account-vectors.sh` under the `256s-sha2` profile.
+  `SHRINCSAccountVectorExport` now runs under that profile.
+- `SHRINCS.statelessActionEnvelope` NatSpec claimed a malformed envelope
+  always reverts or returns false. The re-tag does not bound the proof,
+  so an envelope missing a zero proof tail is accepted; the comment and
+  `docs/compact-stateless-encoding.md` now say so. Behavior is unchanged.
+
+### Removed
+- Every struct-typed stateless type and code path:
+  `SPHINCSPlusC.Signature`, `FORSMinusC.ForsSignature` and `ForsEntry`,
+  `Hypertree.HypertreeLayerSignature`, `WOTSPlusC.WotsCSignature`, the
+  struct-typed FORS-C and hypertree loops, `SHRINCS.statelessEnvelope`,
+  `SHRINCS.sliceStatelessSignatureEnvelope` and its
+  `InvalidStatelessSignatureSlice` error, and
+  `SPHINCSPlusC.signatureEnvelope`, `statelessSignatureEnvelope`, and
+  `encodeStatelessSignatureEnvelope`.
+- Tests that covered only removed code: `Issue10SliceBounds`,
+  `Issue11SliceAlignment`, `SHRINCSStatelessSliceCopy`, the struct
+  hypertree-path cases in `Issue05HelperValidation`, and the stateless and
+  signature-only ABI re-tag cases in `SHRINCSCalldataRetag`.
+
+## 0.3.0 - 2026-10-31
+
 Package version is 0.3.0. Removing public library functions is a
 breaking change under CODINGSTANDARDS section 7. The pre-1.0 minor
 version advances from 0.2.0.

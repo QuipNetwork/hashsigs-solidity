@@ -16,6 +16,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.28;
 
+import {StatelessSignatureTypes} from "./StatelessSignatureTypes.sol";
+import {SHRINCSTestCodec} from "./SHRINCSTestCodec.sol";
 import {SHRINCS} from "../../contracts/SHRINCS.sol";
 import {HashSuite} from "shrincs-hash/HashSuite.sol";
 import {SPHINCSPlusC} from "../../contracts/SPHINCSPlusC.sol";
@@ -47,7 +49,7 @@ library SHRINCSAccountVectorExport {
         SHRINCS.ActionContext context;
         bytes32 actionType;
         bytes32 payloadHash;
-        SPHINCSPlusC.Signature signature;
+        StatelessSignatureTypes.Signature signature;
         bytes message;
         bytes verifyCalldata;
         bytes erc1271Envelope;
@@ -58,7 +60,7 @@ library SHRINCSAccountVectorExport {
         SHRINCS.PublicKey currentPublicKey;
         SHRINCS.RotationContext context;
         SHRINCS.StatefulRotationTarget nextKey;
-        SPHINCSPlusC.Signature recoverySignature;
+        StatelessSignatureTypes.Signature recoverySignature;
         bytes message;
         bytes rotateCalldata;
     }
@@ -68,9 +70,75 @@ library SHRINCSAccountVectorExport {
         SHRINCS.PublicKey currentPublicKey;
         SHRINCS.RotationContext context;
         SHRINCS.RotationTarget nextKey;
-        SPHINCSPlusC.Signature recoverySignature;
+        StatelessSignatureTypes.Signature recoverySignature;
         bytes message;
         bytes rotateCalldata;
+    }
+
+    // The four *Calldata encoders below are the single definition of the
+    // account calldata the vectors carry. The exporter builds fresh
+    // vectors through them and SHRINCSAccountVectorFixtures re-derives the
+    // committed fixtures' calldata through them, so an account ABI change
+    // (selector or argument encoding) fails the fixture drift check instead
+    // of leaving stale bytes in test/test_vectors.
+
+    function statefulVerifyCalldata(
+        SHRINCS.PublicKey memory publicKey,
+        bytes32 actionType,
+        bytes32 payloadHash,
+        SHRINCS.Signature memory signature
+    ) internal pure returns (bytes memory) {
+        return abi.encodeCall(
+            SHRINCSAccountVerifierExample.verifyStatefulAction,
+            (publicKey, actionType, payloadHash, signature)
+        );
+    }
+
+    function statelessVerifyCalldata(
+        SHRINCS.PublicKey memory publicKey,
+        bytes32 actionType,
+        bytes32 payloadHash,
+        StatelessSignatureTypes.Signature memory signature
+    ) internal pure returns (bytes memory) {
+        return abi.encodeCall(
+            SHRINCSAccountVerifierExample.verifyStatelessAction,
+            (
+                publicKey,
+                actionType,
+                payloadHash,
+                SHRINCSTestCodec.encodeCompactSignature(signature)
+            )
+        );
+    }
+
+    function rotateToFreshKeyCalldata(
+        SHRINCS.PublicKey memory currentPublicKey,
+        StatelessSignatureTypes.Signature memory recoverySignature,
+        SHRINCS.StatefulRotationTarget memory nextKey
+    ) internal pure returns (bytes memory) {
+        return abi.encodeCall(
+            SHRINCSAccountVerifierExample.rotateToFreshKey,
+            (
+                currentPublicKey,
+                SHRINCSTestCodec.encodeCompactSignature(recoverySignature),
+                nextKey
+            )
+        );
+    }
+
+    function rotateFullKeyCalldata(
+        SHRINCS.PublicKey memory currentPublicKey,
+        StatelessSignatureTypes.Signature memory recoverySignature,
+        SHRINCS.RotationTarget memory nextKey
+    ) internal pure returns (bytes memory) {
+        return abi.encodeCall(
+            SHRINCSAccountVerifierExample.rotateFullKey,
+            (
+                currentPublicKey,
+                SHRINCSTestCodec.encodeCompactSignature(recoverySignature),
+                nextKey
+            )
+        );
     }
 
     function statefulActionVector(
@@ -93,9 +161,8 @@ library SHRINCSAccountVectorExport {
             payloadHash: payloadHash,
             signature: signature,
             message: message,
-            verifyCalldata: abi.encodeCall(
-                account.verifyStatefulAction,
-                (publicKey, actionType, payloadHash, signature)
+            verifyCalldata: statefulVerifyCalldata(
+                publicKey, actionType, payloadHash, signature
             ),
             // line-length: allow — fmt canonical field head exceeds cap
             erc1271Envelope: SHRINCSAccountSigningFacade.encodeStateful1271Envelope(
@@ -110,7 +177,7 @@ library SHRINCSAccountVectorExport {
         SHRINCS.ActionContext memory context,
         bytes32 actionType,
         bytes32 payloadHash,
-        SPHINCSPlusC.Signature memory signature
+        StatelessSignatureTypes.Signature memory signature
     ) internal view returns (StatelessActionVector memory vector_) {
         bytes32 current = account.currentSHRINCSPublicKey();
         bytes memory message = abi.encodePacked(
@@ -124,9 +191,8 @@ library SHRINCSAccountVectorExport {
             payloadHash: payloadHash,
             signature: signature,
             message: message,
-            verifyCalldata: abi.encodeCall(
-                account.verifyStatelessAction,
-                (publicKey, actionType, payloadHash, signature)
+            verifyCalldata: statelessVerifyCalldata(
+                publicKey, actionType, payloadHash, signature
             ),
             // line-length: allow — fmt canonical field head exceeds cap
             erc1271Envelope: SHRINCSAccountSigningFacade.encodeStateless1271Envelope(
@@ -140,7 +206,7 @@ library SHRINCSAccountVectorExport {
         SHRINCS.PublicKey memory currentPublicKey,
         SHRINCS.RotationContext memory context,
         SHRINCS.StatefulRotationTarget memory nextKey,
-        SPHINCSPlusC.Signature memory recoverySignature
+        StatelessSignatureTypes.Signature memory recoverySignature
     ) internal view returns (StatefulOnlyRotationVector memory vector_) {
         bytes32 current = account.currentSHRINCSPublicKey();
         bytes memory message = abi.encodePacked(
@@ -164,9 +230,8 @@ library SHRINCSAccountVectorExport {
             nextKey: nextKey,
             recoverySignature: recoverySignature,
             message: message,
-            rotateCalldata: abi.encodeCall(
-                account.rotateToFreshKey,
-                (currentPublicKey, recoverySignature, nextKey)
+            rotateCalldata: rotateToFreshKeyCalldata(
+                currentPublicKey, recoverySignature, nextKey
             )
         });
     }
@@ -176,7 +241,7 @@ library SHRINCSAccountVectorExport {
         SHRINCS.PublicKey memory currentPublicKey,
         SHRINCS.RotationContext memory context,
         SHRINCS.RotationTarget memory nextKey,
-        SPHINCSPlusC.Signature memory recoverySignature
+        StatelessSignatureTypes.Signature memory recoverySignature
     ) internal view returns (FullRotationVector memory vector_) {
         bytes32 current = account.currentSHRINCSPublicKey();
         bytes memory message = abi.encodePacked(
@@ -200,9 +265,8 @@ library SHRINCSAccountVectorExport {
             nextKey: nextKey,
             recoverySignature: recoverySignature,
             message: message,
-            rotateCalldata: abi.encodeCall(
-                account.rotateFullKey,
-                (currentPublicKey, recoverySignature, nextKey)
+            rotateCalldata: rotateFullKeyCalldata(
+                currentPublicKey, recoverySignature, nextKey
             )
         });
     }
